@@ -31,8 +31,8 @@ Run the build script again after source updates. Runtime state lives in the **ig
 
 ## First install on macOS
 
-1. Install Docker Desktop **4.34+**, `git` and `python3`. The built-in Python USB relay needs no `socat` or Homebrew.
-2. In Docker Desktop, open **Settings → Resources → Network → Enable host networking** and restart Docker Desktop. Enable launch at login and keep the Mac awake when renewals are due.
+1. Install **Kiri** or Docker Desktop **4.34+**, plus `git` and `python3`. The built-in Python USB relay needs no `socat` or Homebrew.
+2. Docker Desktop only: open **Settings → Resources → Network → Enable host networking** and restart Docker Desktop. Kiri needs no setting. Either way, enable launch at login and keep the Mac awake when renewals are due.
 3. Clone the repository and run `./bin/build-docker.sh`. It installs a LaunchAgent relay that forwards macOS `usbmuxd` on `127.0.0.1:27015` into the container.
 4. Connect the iPhone over USB, trust the Mac, and in Finder turn on **Show this iPhone when on Wi-Fi**. Then follow the dashboard steps.
 
@@ -60,14 +60,15 @@ Run the build script again after source updates. Runtime state lives in the **ig
 - **Ports:**
   - The dashboard listens on TCP **38080**.
   - The macOS relay listens only on loopback TCP 27015.
-  - Linux uses host networking; macOS uses Docker Desktop host networking plus the relay.
+  - Linux uses host networking. On macOS, `build-docker.sh` asks Docker which engine it talks to: Docker Desktop gets `deploy/mac-host.yml` (host networking plus the relay); Kiri gets `deploy/mac-kiri.yml` (bridge network, port 38080 published, relay and adb reached through `host.docker.internal`), because Kiri's host networking stays inside its VM. Set `SIDELOOP_MAC_ENGINE=kiri` or `desktop` to force one.
 - **Anisette:** data comes from `ANISETTE_SERVER`, which defaults to `https://new.ani.sidestore.io`.
 - **Access:** protect the dashboard with its password and **never port-forward 38080**. For remote dashboard access use a private VPN such as NetBird (see below).
 
 Compose commands (from the project folder):
 
 - Ubuntu: `docker compose -f build/sideloop/docker-compose.yml -f deploy/ubuntu-host.yml ...`
-- macOS: `docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-host.yml ...`
+- macOS, Docker Desktop: `docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-host.yml ...`
+- macOS, Kiri: `docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-kiri.yml ...`
 
 Append `ps`, `logs -f`, `down` or `up -d --build`. On macOS the relay is managed by `bin/lib/macos-relay.sh install|uninstall`.
 
@@ -114,7 +115,7 @@ The top of **Apps** (`/#apps`) has an **Apple / Android** switch, remembered per
 **Android** installs signed `.apk` files with ADB, over a USB cable or Wi-Fi. It needs no Apple ID, re-signing or 7-day refresh.
 
 1. **USB cable.** Turn on Developer options → **USB debugging**, plug in with a data cable, then accept **Allow USB debugging?** on the phone.
-   - On macOS, Docker Desktop can't see USB devices. The container therefore uses the **Mac's adb server** (`SIDELOADER_ADB_SERVER=127.0.0.1:5037` in `deploy/mac-host.yml`), which `build-docker.sh` starts when Android platform-tools is installed.
+   - On macOS, Docker Desktop can't see USB devices. The container therefore uses the **Mac's adb server** (`SIDELOADER_ADB_SERVER=127.0.0.1:5037` in `deploy/mac-host.yml`, `host.docker.internal:5037` in `deploy/mac-kiri.yml`), which `build-docker.sh` starts when Android platform-tools is installed.
    - If the Mac server isn't running, SideLoader falls back to an adb server inside the container (Wi-Fi only) and shows a hint.
    - On Linux, the container's own adb server sees USB through `/dev/bus/usb`.
 2. **Wi-Fi (Android 11+, same network).** Open Developer options → **Wireless debugging** → **Pair device with pairing code**. Enter the pairing IP:port and the 6-digit code, then click **Pair**. Then enter the **IP address & port** from the main Wireless debugging screen and click **Connect**.

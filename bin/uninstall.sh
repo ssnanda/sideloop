@@ -41,7 +41,11 @@ while (($#)); do
 done
 
 case "$(uname -s)" in
-  Darwin) PLATFORM=mac; OVERRIDE="$ROOT_DIR/deploy/mac-host.yml" ;;
+  Darwin)
+    PLATFORM=mac
+    # shellcheck source=lib/mac-override.sh
+    source "$ROOT_DIR/bin/lib/mac-override.sh"
+    OVERRIDE="$(mac_override "$ROOT_DIR")" ;;
   Linux) PLATFORM=linux; OVERRIDE="$ROOT_DIR/deploy/ubuntu-host.yml" ;;
   *) echo 'Uninstall supports macOS or Linux only.' >&2; exit 1 ;;
 esac
@@ -74,7 +78,7 @@ fi
 if [[ -f "$UPSTREAM/docker-compose.yml" ]]; then
   command -v docker >/dev/null 2>&1 || { echo 'Docker is required to stop the SideLoader containers.' >&2; exit 1; }
   docker compose version >/dev/null 2>&1 || { echo 'Docker Compose v2 is required.' >&2; exit 1; }
-  docker info >/dev/null 2>&1 || { echo 'Start Docker Engine or Docker Desktop first.' >&2; exit 1; }
+  docker info >/dev/null 2>&1 || { echo 'Start Kiri, Docker Engine or Docker Desktop first.' >&2; exit 1; }
   [[ -f "$OVERRIDE" ]] || { echo "Missing SideLoader compose override: $OVERRIDE" >&2; exit 1; }
   echo 'Removing SideLoader (sideloop) Docker containers...'
   options=(down --remove-orphans)

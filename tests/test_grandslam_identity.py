@@ -12,7 +12,7 @@ DEFAULT_AGENT = (
 
 class GrandSlamIdentityTests(unittest.TestCase):
     def test_mac_and_ubuntu_use_same_matching_default_auth_identity(self):
-        for name in ("mac-host.yml", "ubuntu-host.yml"):
+        for name in ("mac-host.yml", "mac-kiri.yml", "ubuntu-host.yml"):
             with self.subTest(host=name):
                 cfg = (ROOT / "deploy" / name).read_text()
                 self.assertIn(DEFAULT_ANISETTE, cfg)
@@ -20,7 +20,7 @@ class GrandSlamIdentityTests(unittest.TestCase):
                 self.assertNotIn("ALTSERVER_CLIENT_INFO:", cfg)
 
     def test_provider_and_agent_are_overridable_together(self):
-        for name in ("mac-host.yml", "ubuntu-host.yml"):
+        for name in ("mac-host.yml", "mac-kiri.yml", "ubuntu-host.yml"):
             cfg = (ROOT / "deploy" / name).read_text()
             self.assertIn("SIDELOADER_ANISETTE_SERVER:-", cfg)
             self.assertIn("SIDELOADER_GSA_USER_AGENT:-", cfg)

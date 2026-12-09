@@ -19,11 +19,14 @@ class UninstallTests(unittest.TestCase):
         (self.root / "deploy").mkdir()
         (self.root / "build" / "sideloop" / "data").mkdir(parents=True)
         shutil.copy2(SCRIPT, self.root / "bin" / "uninstall.sh")
+        (self.root / "bin" / "lib").mkdir()
+        shutil.copy2(SCRIPT.parent / "lib" / "mac-override.sh", self.root / "bin" / "lib" / "mac-override.sh")
         (self.root / "build" / "sideloop" / "docker-compose.yml").write_text("name: sideloop\n")
         (self.root / "build" / "sideloop" / ".env").write_text("TZ=UTC\n")
         (self.root / "build" / "sideloop" / "data" / "sensitive.ipa").write_bytes(b"saved")
         (self.root / "deploy" / "ubuntu-host.yml").write_text("services: {}\n")
         (self.root / "deploy" / "mac-host.yml").write_text("services: {}\n")
+        (self.root / "deploy" / "mac-kiri.yml").write_text("services: {}\n")
         (self.root / "mock-bin" / "docker").write_text(
             "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$MOCK_DOCKER_LOG\"\nexit 0\n"
         )

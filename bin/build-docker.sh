@@ -62,7 +62,7 @@ fi
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required tool: $1" >&2; exit 1; }; }
 for tool in git docker python3; do need "$tool"; done
 docker compose version >/dev/null 2>&1 || { echo 'Docker Compose v2 is required.' >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo 'Start Docker Desktop or Docker Engine first.' >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo 'Start Kiri, Docker Desktop or Docker Engine first.' >&2; exit 1; }
 
 # Pending edits: version/commit them first so the image reports the right
 # VERSION. bump-version.sh prompts before changing anything; cancelling there
@@ -75,8 +75,14 @@ fi
 case "$(uname -s)" in
   Darwin)
     [[ -S /var/run/usbmuxd ]] || { echo 'Missing /var/run/usbmuxd socket (Apple Mobile Device service).' >&2; exit 1; }
-    OVERRIDE="$ROOT_DIR/deploy/mac-host.yml"
-    echo 'macOS requires Docker Desktop 4.34+ with Settings > Resources > Network > host networking enabled.'
+    # shellcheck source=lib/mac-override.sh
+    source "$ROOT_DIR/bin/lib/mac-override.sh"
+    OVERRIDE="$(mac_override "$ROOT_DIR")"
+    if [[ "$OVERRIDE" == */mac-kiri.yml ]]; then
+      echo 'Engine: Kiri (deploy/mac-kiri.yml: bridge network, relay via host.docker.internal).'
+    else
+      echo 'Engine: Docker Desktop (deploy/mac-host.yml). Requires 4.34+ with Settings > Resources > Network > host networking enabled.'
+    fi
     ;;
   Linux)
     OVERRIDE="$ROOT_DIR/deploy/ubuntu-host.yml"
@@ -150,7 +156,7 @@ if [[ "$START" == true && "$(uname -s)" == Darwin ]]; then
   "$ROOT_DIR/bin/lib/macos-relay.sh" install
 fi
 # Android over USB on macOS goes through the Mac's adb server (see
-# deploy/mac-host.yml). Start it if platform-tools is installed; never install.
+# deploy/mac-host.yml / mac-kiri.yml). Start it if platform-tools is installed; never install.
 if [[ "$START" == true && "$(uname -s)" == Darwin ]]; then
   if command -v adb >/dev/null 2>&1; then
     adb start-server >/dev/null 2>&1 && echo 'Mac adb server running (Android USB + Wi-Fi).' \

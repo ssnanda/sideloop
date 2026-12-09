@@ -1,0 +1,31 @@
+# macOS on Kiri. Kiri's host networking is the VM's own network namespace:
+# it does not bridge container ports to the Mac or Mac loopback into the
+# container (as Docker Desktop 4.34+ host networking does). So this override
+# uses a normal bridge network, publishes the dashboard on the Mac, and reaches
+# the Mac's loopback-only usbmuxd relay (127.0.0.1:27015) and adb server
+# (127.0.0.1:5037) through host.docker.internal, which Kiri forwards to the
+# Mac's loopback.
+#
+# docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-kiri.yml up -d
+services:
+  app:
+    network_mode: !reset null
+    privileged: false
+    ports:
+      # Same reach as Docker Desktop host networking (LAN/NetBird). Never
+      # port-forward 38080 on the router.
+      - "38080:38080"
+    environment:
+      MUX: external
+      USBMUXD_SOCKET_ADDRESS: host.docker.internal:27015
+      UI_PORT: "38080"
+      # Nov 2026 AltServer-Linux NG (ng-2026-11-05): Mac anisette v3 provider.
+      ANISETTE_SERVER: "${SIDELOADER_ANISETTE_SERVER:-https://new.ani.sidestore.io}"
+      # Must match the anisette identity; see deploy/mac-host.yml.
+      ALTSERVER_GSA_USER_AGENT: "${SIDELOADER_GSA_USER_AGENT:-akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0}"
+      # Android: drive the Mac's own adb server (USB + Wi-Fi phones).
+      SIDELOADER_ADB_SERVER: "${SIDELOADER_ADB_SERVER:-host.docker.internal:5037}"
+      ALLOW_HTTP_SOURCES: "${ALLOW_HTTP_SOURCES:-0}"
+      ALLOW_PRIVATE_SOURCE_URLS: "${ALLOW_PRIVATE_SOURCE_URLS:-0}"
+    volumes: !override
+      - ./data:/data
