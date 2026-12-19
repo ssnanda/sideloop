@@ -7,8 +7,8 @@ minute (the dashboard stayed at "Signing in to Apple · 5%") and then blamed
 device connectivity. The job runner now hands the alert to refresh.sh.
 
 Also adds altserver-gsa-retry.patch to the AltServer build: Apple's sign-in
-server intermittently answers HTTP 502/503/504, which AltServer reported as
-"Server returned invalid response". It now repeats that one request, up to 5 times.
+server intermittently answers HTTP 502/503/504 or drops the connection, reported as
+"Server returned invalid response" or "Failed to read HTTP status line". It repeats that one request, up to 5 times.
 
 Idempotent. Must run after patch-one-attempt.py and patch-apple-2fa-safety.py.
 """

@@ -64,7 +64,7 @@ class AltServerFailureTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 results.append((jobs.read_text(), shell.read_text()))
             self.assertEqual(*results)
-            self.assertIn(b"attempt < 5", (root / "altserver/gsa-retry.patch").read_bytes())
+            self.assertIn(b"attempt >= 5", (root / "altserver/gsa-retry.patch").read_bytes())
             run = subprocess.run(["bash", str(shell)], capture_output=True, text=True, env={
                 "PATH": "/usr/bin:/bin", "STATE_DIR": d, "ALERT": alert,
                 "ALTSERVER_TARGET": d + "/.altserver-alert"})
