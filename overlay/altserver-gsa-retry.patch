@@ -1,0 +1,94 @@
+diff --git a/upstream_repo/AltSign/AppleAPI+Authentication.cpp b/upstream_repo/AltSign/AppleAPI+Authentication.cpp
+index 72c3c83..794997c 100644
+--- a/upstream_repo/AltSign/AppleAPI+Authentication.cpp
++++ b/upstream_repo/AltSign/AppleAPI+Authentication.cpp
+@@ -34,6 +34,9 @@ extern std::wstring WideStringFromString(std::string string);
+ 
+ extern bool decompress(const uint8_t* input, size_t input_size, std::vector<uint8_t>& output);
+ 
++#include <chrono>
++#include <thread>
++
+ #define odslog(msg) { std::stringstream ss; ss << msg << std::endl; OutputDebugStringA(ss.str().c_str()); }
+ 
+ //struct ccrng_state* ccDRBGGetRngState(void);
+@@ -1408,6 +1411,49 @@ static std::string GSAUserAgent()
+ 	return (ua && *ua) ? std::string(ua) : std::string("AuthKit/1 (Macintosh; OS X 26.5.2) (com.apple.dt.Xcode/26.0)");
+ }
+ 
++// sideloop: Apple's GSA edge intermittently answers 502/503/504 with an HTML page.
++// Such a request never reached the sign-in service, so send the same request again
++// on a new connection, at most 5 times in all (waits of 1, 2, 3 and 4 seconds).
++static pplx::task<web::http::http_response> SideloopSendGSARequest(utility::string_t uri, std::string body,
++	std::map<utility::string_t, utility::string_t> headers, int attempt = 1)
++{
++	http_client_config config;
++	config.set_validate_certificates(false);
++	web::http::client::http_client client(U("https://gsa.apple.com"), config);
++
++	http_request request(methods::POST);
++	request.set_request_uri(uri);
++	request.set_body(body);
++
++	for (auto& pair : headers)
++	{
++		if (request.headers().has(pair.first))
++		{
++			request.headers().remove(pair.first);
++		}
++
++		request.headers().add(pair.first, pair.second);
++	}
++
++	return client.request(request)
++		.then([=](http_response response)
++			{
++				return response.content_ready();
++			})
++		.then([=](http_response response) -> pplx::task<http_response>
++			{
++				int status = (int)response.status_code();
++				odslog("Received auth response status code: " << status);
++				if (status >= 502 && status <= 504 && attempt < 5)
++				{
++					odslog("Apple's sign-in server is busy (HTTP " << status << "), trying again (" << (attempt + 1) << " of 5).");
++					std::this_thread::sleep_for(std::chrono::seconds(attempt));
++					return SideloopSendGSARequest(uri, body, headers, attempt + 1);
++				}
++				return pplx::task_from_result(response);
++			});
++}
++
+ pplx::task<plist_t> AppleAPI::SendAuthenticationRequest(std::map<std::string, plist_t> requestParameters,
+ 	std::shared_ptr<AnisetteData> anisetteData)
+ {
+@@ -1444,28 +1490,9 @@ pplx::task<plist_t> AppleAPI::SendAuthenticationRequest(std::map<std::string, pl
+ 
+ 	uri_builder builder(U("/grandslam/GsService2"));
+ 
+-	http_request request(methods::POST);
+-	request.set_request_uri(builder.to_string());
+-	request.set_body(plistXML);
+-
+-	for (auto& pair : headers)
+-	{
+-		if (request.headers().has(pair.first))
+-		{
+-			request.headers().remove(pair.first);
+-		}
+-
+-		request.headers().add(pair.first, pair.second);
+-	}
+-
+-	auto task = this->gsaClient().request(request)
+-		.then([=](http_response response)
+-			{
+-				return response.content_ready();
+-			})
++	auto task = SideloopSendGSARequest(builder.to_string(), std::string(plistXML), headers)
+ 		.then([=](http_response response)
+ 			{
+-				odslog("Received auth response status code: " << response.status_code());
+ 				return response.extract_vector();
+ 			})
+ 				.then([=](std::vector<unsigned char> compressedData)

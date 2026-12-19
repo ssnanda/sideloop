@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import sys
 import time
@@ -120,6 +121,16 @@ def _classify(output, rc):
     if "-80043" in text:
         return ("-80043", "signing_failure", "AltServer reported Apple signing error -80043 (anisette identity rejected).",
                 "Ensure anisette v3 (new.ani.sidestore.io) is configured before retrying.")
+    if "server returned invalid response" in text or "altappleapi (17)" in text:
+        codes = re.findall(r"(?:response status code|last apple http status): (\d+)", text)
+        return ("invalid_response", "apple_response",
+                "Apple's server sent a reply AltServer could not read"
+                + (f" (last HTTP status {codes[-1]})" if codes else "") + ". Nothing was installed by this attempt.",
+                "Wait a few minutes, then try once more. Repeated sign-ins can make Apple limit the account.")
+    if "failed to read http status line" in text:
+        return ("connection_dropped", "apple_response",
+                "The connection closed before a server replied to AltServer.",
+                "Check the internet connection, wait a few minutes, then try once more.")
     if "verification failed" in text or "invalid verification" in text or "status code: 401" in text:
         return ("verification_failed", "verification", "Apple Account verification was unsuccessful.",
                 "Confirm account access and the 2FA code before retrying.")
