@@ -45,6 +45,21 @@ class AccountRemovalTests(unittest.TestCase):
         self.assertTrue((config.DATA / "devices" / "pairing.env").exists())
         self.assertEqual(module.forget_account(self.app), {"ok": True})
 
+    def test_password_change_keeps_certificate_and_new_account_clears_it(self):
+        config.read = lambda: dict(self.saved)
+        guard = types.ModuleType(NAME + ".retry_guard")
+        guard.status = lambda: {"blocked": False}
+        pkg.retry_guard = guard
+        self.addCleanup(delattr, pkg, "retry_guard")
+        cache = config.DATA / "AltServerData"
+        cache.mkdir()
+        module.save_account(self.app, {"apple_id": "old@example.com", "password": "new-secret"})
+        self.assertEqual(self.saved["APPLE_PASSWORD"], "new-secret")
+        self.assertEqual(self.saved["AUTO_CHECK"], "0")
+        self.assertTrue(cache.exists())
+        module.save_account(self.app, {"apple_id": "new@example.com", "password": "other"})
+        self.assertFalse(cache.exists())
+
     def test_refuses_removal_while_job_is_running(self):
         cache = config.DATA / "AltServerData"
         cache.mkdir()

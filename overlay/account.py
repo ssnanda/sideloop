@@ -98,8 +98,11 @@ def save_account(app, data):
     changed_password = bool(new_password and new_password != cfg["APPLE_PASSWORD"])
     changed = changed_email or changed_password
     app.idle()
-    if changed:
+    if changed_email:
+        # Keep it for a password change: without the cached certificate
+        # AltServer revokes the old one and every app must be re-signed.
         _clear_cache()
+    if changed:
         _invalidate()
     values = {"APPLE_ID": email}
     if new_password:

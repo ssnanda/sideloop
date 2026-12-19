@@ -251,6 +251,64 @@ class TwoFactorTests(unittest.TestCase):
         self.assertEqual(job.verification_delivery,'reported_sent')
         self.assertTrue(job.needs_input)
 
+    def test_every_altserver_alert_is_acknowledged(self):
+        jobs_file = self.base / 'sideloop' / 'jobs.py'
+        jobs_file.write_text(JOBS.replace('import os\n', 'import os\nimport pty\nimport select\nimport signal\n', 1) + '''
+    def say(self, line):
+        self.add(line + "\\n")
+
+def run_pty(job, argv):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp(argv[0], argv)
+    job.pid, job.fd = pid, fd
+    status = None
+    try:
+        while True:
+            if select.select([fd], [], [], 0.5)[0]:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                job.add(data.decode("utf-8", "replace"))
+            elif status is None:
+                wp, st = os.waitpid(pid, os.WNOHANG)
+                if wp:
+                    status = st
+    finally:
+        job.fd = None
+        os.close(fd)
+    if status is None:
+        status = os.waitpid(pid, 0)[1]
+    job.rc = os.waitstatus_to_exitcode(status)
+    if job.rc and argv and argv[0] == "refresh.sh" and "--recheck" not in argv:
+        from . import retry_guard
+        retry_guard.failed("\\n".join(job.lines[-100:]), job.rc)
+''')
+        pkg = self.patched()
+        package = types.ModuleType('fake_alerts'); package.__path__ = [str(pkg)]
+        config = types.ModuleType('fake_alerts.config')
+        config.read = lambda: {'APPLE_PASSWORD': 'unit-test-secret'}
+        for name, value in (('fake_alerts', package), ('fake_alerts.config', config)):
+            sys.modules[name] = value
+            self.addCleanup(sys.modules.pop, name, None)
+        spec = importlib.util.spec_from_file_location('fake_alerts.jobs', pkg / 'jobs.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        job = module.Job('refresh', 'Install')
+        # "read -t" fails the script instead of hanging the test.
+        script = '''for title in "Installing AltStore with Multiple AltServers Not Supported" "Other" "Could not install app.ipa to unknown."; do
+  echo "Alert: $title"; echo "Press any key to continue..."; read -t 5 _ || exit 9
+done'''
+        module.run_pty(job, ['bash', '-c', script])
+        self.assertEqual(job.rc, 0, job.lines)
+        output = '\n'.join(job.lines)
+        self.assertIn('AltServer is replacing the old one', output)
+        self.assertIn('AltServer showed an alert', output)
+        self.assertIn('closing its error dialog', output)
+
     def test_frontend_javascript_syntax(self):
         pkg=self.patched()
         html=(pkg/'index.html').read_text()

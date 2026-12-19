@@ -129,6 +129,36 @@ if 'def run_pty(job, argv):' in jobs and 'job.add(data.decode("utf-8", "replace"
                     job.say("AltServer reported an installation error; closing its error dialog.")''',
         'dismiss AltServer fatal terminal dialog')
 
+# AltServer waits on the same "Press any key" prompt for every alert, not only
+# fatal ones. Without its cached certificate it warns about "Multiple
+# AltServers" mid-install, and the job hung at "Signing in to Apple". Scheduled
+# runs already pass that warning because their stdin is /dev/null. Upgrades the
+# block above, including in checkouts patched by earlier releases.
+if 'fatal_dialog_buffer = (fatal_dialog_buffer + decoded)[-8192:]' in jobs:
+    jobs = change(jobs,
+        '''                if (not fatal_dialog_dismissed
+                        and "Alert: Could not install" in fatal_dialog_buffer
+                        and "Press any key to continue" in fatal_dialog_buffer):
+                    fatal_dialog_dismissed = True
+                    # Dismiss only AltServer's already-failed terminal dialog.
+                    # This does not submit a code or start another attempt.
+                    os.write(fd, b"\\n")
+                    job.say("AltServer reported an installation error; closing its error dialog.")''',
+        '''                if "Press any key to continue" in fatal_dialog_buffer:
+                    dialog, fatal_dialog_buffer = fatal_dialog_buffer, ""
+                    # Acknowledges one alert. This does not submit a code or
+                    # start another attempt.
+                    os.write(fd, b"\\n")
+                    if "Multiple AltServers Not Supported" in dialog:
+                        job.say("No saved signing certificate for this Apple Account; AltServer is replacing the old one. "
+                                "Apps signed with it may need to be re-signed and the developer trusted again.")
+                    elif "Alert: Could not install" in dialog:
+                        job.say("AltServer reported an installation error; closing its error dialog.")
+                    else:
+                        job.say("AltServer showed an alert; closing it.")''',
+        'acknowledge every AltServer alert')
+    jobs = jobs.replace('    fatal_dialog_dismissed = False\n', '')
+
 # A 60-second deadline begins only when the PTY actually requests a code.
 # The deadline is enforced server-side, even when the browser is closed.
 jobs = change(jobs,
