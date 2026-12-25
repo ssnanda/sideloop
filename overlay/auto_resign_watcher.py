@@ -196,6 +196,11 @@ class Watcher:
             if retry_guard.status().get("blocked"):
                 self._pause(retry_guard.status().get("message") or "another signing attempt is running")
                 continue
+            backoff = retry_guard.cooldown()
+            if backoff["remaining"]:
+                resume_at = time.strftime("%H:%M", time.localtime(backoff["until"]))
+                self._pause(f"Apple sign-in failed; automatic retry after {resume_at}")
+                continue
             with self.lock:
                 self.status["paused"] = ""
             # Away phones are signed when they reconnect; poke() queues them.

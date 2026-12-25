@@ -50,6 +50,46 @@ def _write(record):
         temp.unlink(missing_ok=True)
 
 
+# Automatic renewals back off after Apple's sign-in service itself fails
+# (HTTP 503s, dropped connections, -36607). Each AltServer attempt already makes
+# up to five sign-in requests, so retrying on every phone check only adds load
+# and risks Apple limiting the account. Manual Re-sign ignores this cooldown.
+APPLE_SIDE_REASONS = ("apple_response", "apple_authentication_unavailable")
+COOLDOWN_BASE = 30 * 60
+COOLDOWN_MAX = 4 * 60 * 60
+
+
+def _cooldown_file():
+    return FILE.with_name("sideloader-apple-cooldown.json")
+
+
+def cooldown():
+    """Seconds until automatic signing may retry, and the failure count."""
+    try:
+        value = json.loads(_cooldown_file().read_text())
+        if not isinstance(value, dict) or value.get("account") != _identity():
+            return {"remaining": 0, "count": 0, "until": 0}
+        until = int(value.get("until", 0))
+        return {"remaining": max(0, until - int(time.time())),
+                "count": int(value.get("count", 0)), "until": until}
+    except (OSError, ValueError, TypeError):
+        return {"remaining": 0, "count": 0, "until": 0}
+
+
+def _start_cooldown():
+    count = cooldown()["count"] + 1
+    wait = min(COOLDOWN_MAX, COOLDOWN_BASE * 2 ** (count - 1))
+    path = _cooldown_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"account": _identity(), "count": count,
+                                "until": int(time.time()) + wait}))
+    return wait
+
+
+def _clear_cooldown():
+    _cooldown_file().unlink(missing_ok=True)
+
+
 def _mutex():
     LOCK.parent.mkdir(parents=True, exist_ok=True)
     handle = open(LOCK, "a+")
@@ -176,6 +216,7 @@ def succeeded(token):
         if record.get("phase") != "running" or not _owns(record, token):
             raise RuntimeError("Cannot confirm a signing attempt that is not reserved by this job")
         FILE.unlink(missing_ok=True)
+        _clear_cooldown()
     return {"blocked": False}
 
 
@@ -196,8 +237,11 @@ def failed(output, rc=1, token=None):
             return status()
         code, reason, message, action = _classify(output, rc)
         FILE.unlink(missing_ok=True)
-        return {"blocked": False, "code": code, "reason": reason,
-                "message": message, "action": action}
+        result = {"blocked": False, "code": code, "reason": reason,
+                  "message": message, "action": action}
+        if reason in APPLE_SIDE_REASONS:
+            result["cooldown"] = _start_cooldown()
+        return result
 
 
 
@@ -254,6 +298,8 @@ def _cli():
         result = failed(output, int(sys.argv[3]), sys.argv[4] if len(sys.argv) == 5 else None)
         print("SIGNING FAILED:", result.get("message", "Signing failed"))
         print("NEXT STEP:", result.get("action", "Review Activity before retrying."))
+        if result.get("cooldown"):
+            print(f"AUTOMATIC RENEWAL: paused for {result['cooldown'] // 60} min; manual Re-sign still works.")
         return 0
     raise SystemExit("Unsupported signing safety operation")
 

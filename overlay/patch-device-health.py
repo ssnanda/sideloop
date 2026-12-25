@@ -25,6 +25,10 @@ def replace(path, before, after, label):
 devices = root / "sideloop" / "devices.py"
 replace(devices, "SCAN_INTERVAL = 60", "SCAN_INTERVAL = 30",
         "30-second scan interval")
+# The public anisette server often takes 5-10 s; at 3 s the dashboard falsely
+# reported "The Apple sign-in helper isn't running".
+replace(devices, "urllib.request.urlopen(ANISETTE, timeout=3)",
+        "urllib.request.urlopen(ANISETTE, timeout=12)", "anisette health timeout")
 replace(devices,
         "        self.scanning = False\n        self.on_arrival = lambda udid: None",
         "        self.scanning = False\n        self.last_checked = 0\n        self.on_arrival = lambda udid: None",
