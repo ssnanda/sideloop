@@ -12,6 +12,8 @@ A self-hosted manager that signs, installs and renews sideloaded iPhone apps wit
 | `./bin/bump-version.sh` | **patch/minor/major/build/custom/no-bump** menu. Versions are `X.Y.Z+B` in `VERSION`, and the highest published Git tag is the version floor. **Enter = patch**, **Enter = commit and push** with `[skip ci]`. After pushing a new version it creates the matching **GitHub release** (tag `vX.Y.Z`, notes from commits since the previous tag) with the GitHub CLI (`gh`). Supports `--no-push`, `--yes`, `--no-bump`. |
 | `./bin/build-docker.sh` | Checks prerequisites, downloads Sideloop to the ignored `build/sideloop/` if absent, applies and validates the overlays, then builds and starts Docker. On macOS it also (re)installs the USB relay. `--no-start` builds only; `--open` opens the dashboard; `--logs` follows logs. |
 
+The image build shows a live countdown estimated from recent builds (history in `build/build-times.txt`, full output in `build/last-build.log`). On Kiri the build cache is also kept in `build/buildcache/`, because Kiri's shared cache evicts older layers when other projects build. Past 8 GB (`SIDELOADER_BUILD_CACHE_MAX_GB`) one build writes a fresh copy and the old one goes to the Trash. Base images are pinned by digest in `overlay/patch-pin-base-images.py`.
+
 Run the build script again after source updates. Runtime state lives in the **ignored** `build/sideloop/data/` and is never committed: Apple password, pairing data, IPA files.
 
 ## Workflow and local build isolation

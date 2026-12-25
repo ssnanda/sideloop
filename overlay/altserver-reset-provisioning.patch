@@ -1,0 +1,21 @@
+diff --git a/src/AnisetteDataManager.cpp b/src/AnisetteDataManager.cpp
+index 563aae9..95122a5 100644
+--- a/src/AnisetteDataManager.cpp
++++ b/src/AnisetteDataManager.cpp
+@@ -352,6 +352,16 @@ bool AnisetteDataManager::ResetProvisioning()
+ {
+ 	std::string adiDirectoryPath = "C:\\ProgramData\\Apple Computer\\iTunes\\adi";
+ 
++	// sideloop: this Windows iTunes folder never exists on Linux, where anisette comes from a
++	// server. Iterating it threw "directory iterator cannot open directory", which replaced
++	// Apple's real InvalidAnisetteData error and skipped AltServer's one fresh retry.
++	std::error_code sideloopError;
++	if (!fs::is_directory(adiDirectoryPath, sideloopError))
++	{
++		odslog("Anisette provisioning reset: no local ADI folder (server anisette); nothing to remove.");
++		return true;
++	}
++
+ 	// Remove existing AltServer .pb files so we can create new ones next time we provision this device.
+ 	for (const auto& entry : fs::directory_iterator(adiDirectoryPath))
+ 	{

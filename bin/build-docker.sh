@@ -149,7 +149,22 @@ python3 "$ROOT_DIR/overlay/patch-altserver-failure.py" "$UPSTREAM" "$ROOT_DIR/ov
 python3 "$ROOT_DIR/overlay/patch-remote-access.py" "$UPSTREAM" "$ROOT_DIR/overlay"
 python3 "$ROOT_DIR/overlay/patch-scan-activity.py" "$UPSTREAM"
 python3 "$ROOT_DIR/overlay/patch-theme.py" "$UPSTREAM" "$ROOT_DIR/overlay"
+python3 "$ROOT_DIR/overlay/patch-signin-progress.py" "$UPSTREAM"
+python3 "$ROOT_DIR/overlay/patch-pin-base-images.py" "$UPSTREAM"
 python3 -m py_compile "$UPSTREAM/sideloop/server.py" "$UPSTREAM/sideloop/auth.py" "$UPSTREAM/sideloop/sources.py" "$UPSTREAM/sideloop/installed.py" "$UPSTREAM/sideloop/diagnostics.py" "$UPSTREAM/sideloop/github_sources.py" "$UPSTREAM/sideloop/github_scan.py" "$UPSTREAM/sideloop/retry_guard.py" "$UPSTREAM/sideloop/account.py" "$UPSTREAM/sideloop/backend_info.py" "$UPSTREAM/sideloop/sideloop_info.py" "$UPSTREAM/sideloop/device_app_inventory.py" "$UPSTREAM/sideloop/android.py" "$UPSTREAM/sideloop/watcher.py"
+# Build timing history and the latest full build log (both ignored in build/).
+BUILD_TIMES="$ROOT_DIR/build/build-times.txt"
+BUILD_LOG="$ROOT_DIR/build/last-build.log"
+# Kiri's shared BuildKit cache is capped (~12.8 GiB) and evicts the oldest
+# layers when other projects build, forcing a full AltServer recompile. On Kiri
+# the image cache is also kept on the Mac's disk (deploy/mac-kiri.yml).
+BUILD_CACHE=""
+if [[ "$OVERRIDE" == */mac-kiri.yml ]]; then
+  # shellcheck source=lib/build-cache.sh
+  source "$ROOT_DIR/bin/lib/build-cache.sh"
+  BUILD_CACHE="$ROOT_DIR/build/buildcache"
+  build_cache_prepare "$BUILD_CACHE"
+fi
 compose=( docker compose -f "$UPSTREAM/docker-compose.yml" -f "$OVERRIDE" )
 "${compose[@]}" config --quiet || { echo 'Docker Compose configuration is invalid.' >&2; exit 1; }
 
@@ -168,19 +183,19 @@ if [[ "$START" == true && "$(uname -s)" == Darwin ]]; then
 fi
 printf '\nAll SideLoader source overlays validated.\n'
 printf 'Sideloop upstream base: %s (plus SideLoader overlays %s)\n' "$(git -C "$UPSTREAM" rev-parse --short HEAD)" "$(cat "$ROOT_DIR/VERSION")"
+# shellcheck source=lib/build-timer.sh
+source "$ROOT_DIR/bin/lib/build-timer.sh"
 if [[ "$NO_CACHE" == true ]]; then
   echo 'Starting a FULL Docker image rebuild (--no-cache).'
-  "${compose[@]}" build --no-cache
-  if [[ "$START" == true ]]; then
-    echo 'Starting newly rebuilt Docker image...'
-    "${compose[@]}" up --detach --no-build --remove-orphans
-  fi
-elif [[ "$START" == true ]]; then
-  echo 'Building changed Docker image layers and starting the container (Docker cache enabled)...'
-  "${compose[@]}" up --detach --build --remove-orphans
+  timed_build no-cache "$BUILD_TIMES" "$BUILD_LOG" -- "${compose[@]}" --progress plain build --no-cache
 else
-  echo 'Building Docker image (Docker cache enabled)...'
-  "${compose[@]}" build
+  echo 'Building changed Docker image layers (Docker cache enabled)...'
+  timed_build cached "$BUILD_TIMES" "$BUILD_LOG" -- "${compose[@]}" --progress plain build
+fi
+[[ -z "$BUILD_CACHE" ]] || build_cache_finish "$BUILD_CACHE"
+if [[ "$START" == true ]]; then
+  echo 'Starting the container...'
+  "${compose[@]}" up --detach --no-build --remove-orphans
 fi
 printf 'Local build: %s\n' "$UPSTREAM"
 printf 'GitHub Actions: not used (local build).\n'

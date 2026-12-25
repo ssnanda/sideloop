@@ -29,6 +29,34 @@ replace(devices, "SCAN_INTERVAL = 60", "SCAN_INTERVAL = 30",
 # reported "The Apple sign-in helper isn't running".
 replace(devices, "urllib.request.urlopen(ANISETTE, timeout=3)",
         "urllib.request.urlopen(ANISETTE, timeout=12)", "anisette health timeout")
+# Check anisette on its own thread so a slow server never delays the iPhone scan.
+# Until the first answer it counts as up, so startup shows no false alarm.
+replace(devices,
+        "    def scan(self):\n",
+        '''    def _check_anisette(self):
+        """Anisette may take seconds to answer; never hold up the iPhone scan."""
+        with self.lock:
+            if self._anisette_checking:
+                return
+            self._anisette_checking = True
+
+        def run():
+            up = _anisette_up()
+            with self.lock:
+                self.anisette, self._anisette_checking = up, False
+        threading.Thread(target=run, daemon=True).start()
+
+    def scan(self):
+''', "background anisette check")
+replace(devices, "        self.anisette = False\n",
+        "        self.anisette = True   # until the first background check answers\n"
+        "        self._anisette_checking = False\n", "anisette initial state")
+replace(devices, "            muxer, anisette = _mux_reachable(), _anisette_up()\n",
+        "            self._check_anisette()\n            muxer = _mux_reachable()\n", "scan without waiting")
+replace(devices, "                arrived = here - self.here\n",
+        "                arrived = here - self.here\n"
+        "                anisette = self.anisette   # kept current by _check_anisette()\n",
+        "read anisette under lock")
 replace(devices,
         "        self.scanning = False\n        self.on_arrival = lambda udid: None",
         "        self.scanning = False\n        self.last_checked = 0\n        self.on_arrival = lambda udid: None",

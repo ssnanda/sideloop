@@ -41,6 +41,9 @@ function slClock(at) {
 function slNextCheck() {
   const next = S.config.next_update_check;
   if (!S.config.auto_check) return "off";
+  // Apple's sign-in service failed: automatic renewal waits (manual Re-sign still works).
+  const wait = S.watcher?.cooldown_until || 0;
+  if (wait > S.now) return `Apple sign-in failed, auto retry after ${slClock(wait * 1000)} ET`;
   // The server retries every few seconds, so a time well past means it is held up.
   return !next ? "not scheduled" :
     next < S.now - 30 ? "paused" : slClock(next * 1000) + " ET";
@@ -56,8 +59,11 @@ function slAppProgress(bundle, udid) {
   const label = `${app.name} on ${device.name}`;
   if (job.app ? job.app !== label && job.app !== app.name : !String(job.title || "").includes(label)) return null;
   const stage = {signin:"Signing in to Apple", sign:"Signing", send:"Copying to iPhone", install:"Installing"}[job.stage];
-  return {label:job.needs_input ? "Enter the Apple code in Activity" : stage || "Starting",
-    percent:stage ? Math.max(5, Math.round(pct(job) * 100)) : 5};
+  // Same pct() as the Activity bar, so both show one number. job.note is set
+  // while AltServer retries a busy Apple sign-in server ("Apple busy, retry 3 of 5").
+  const note = job.stage === "signin" && job.note ? ` · ${job.note}` : "";
+  return {label:job.needs_input ? "Enter the Apple code in Activity" : stage ? stage + note : "Starting",
+    percent:stage ? Math.round(pct(job) * 100) : 2};
 }
 
 // Clock and progress text update in place: a full render each second would

@@ -65,6 +65,10 @@ class AltServerFailureTests(unittest.TestCase):
                 results.append((jobs.read_text(), shell.read_text()))
             self.assertEqual(*results)
             self.assertIn(b"attempt >= 5", (root / "altserver/gsa-retry.patch").read_bytes())
+            # Linux has no Windows ADI folder; resetting it must not mask Apple's error.
+            reset = (root / "altserver/reset-provisioning.patch").read_text()
+            self.assertIn("+++ b/src/AnisetteDataManager.cpp", reset)
+            self.assertIn("fs::is_directory(adiDirectoryPath, sideloopError)", reset)
             run = subprocess.run(["bash", str(shell)], capture_output=True, text=True, env={
                 "PATH": "/usr/bin:/bin", "STATE_DIR": d, "ALERT": alert,
                 "ALTSERVER_TARGET": d + "/.altserver-alert"})

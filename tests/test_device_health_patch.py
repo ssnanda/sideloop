@@ -10,14 +10,21 @@ PATCH = ROOT / "overlay" / "patch-device-health.py"
 
 DEVICE = """import time
 SCAN_INTERVAL = 60
+def _anisette_up():
+    urllib.request.urlopen(ANISETTE, timeout=3).read(64)
 class Health:
     def __init__(self):
+        self.anisette = False
         self.scanning = False
         self.on_arrival = lambda udid: None
     def scan(self):
-        with self.lock:
-            arrived = here - self.here
-            self.devices, self.here, self.anisette, self.muxer = devices, here, anisette, muxer
+        try:
+            muxer, anisette = _mux_reachable(), _anisette_up()
+            with self.lock:
+                arrived = here - self.here
+                self.devices, self.here, self.anisette, self.muxer = devices, here, anisette, muxer
+        finally:
+            pass
     def snapshot(self):
         with self.lock:
             return {"devices": list(self.devices), "anisette": self.anisette,
@@ -33,6 +40,7 @@ INDEX = '''function settingsView() {
   const deviceDone = devs.length > 0 && onlineDevice;
   const subtitle = devs.length ? `${esc(devs[0].name)} · ${onlineDevice ? "Connected" : "Saved · Offline — reconnect to continue"}` : "Connect or scan for a device";
   const step2 = appleDone ? "Account details saved" : "Enter account and password";
+  const step4 = c.auto_check ? "Automatic renewal enabled" : "Automatic renewal disabled";
 }
 const devState = d => !d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];
 '''
@@ -49,6 +57,13 @@ class RefreshTests(unittest.TestCase):
             subprocess.run(cmd, check=True, capture_output=True)
             changed = {name:(package/name).read_text() for name in paths}
             self.assertIn("SCAN_INTERVAL = 30", changed["devices.py"])
+            # Slow public anisette (5-10 s) must not read as "isn't running" or delay scans.
+            self.assertIn("urlopen(ANISETTE, timeout=12)", changed["devices.py"])
+            self.assertIn("def _check_anisette(self):", changed["devices.py"])
+            self.assertIn("self._check_anisette()\n            muxer = _mux_reachable()", changed["devices.py"])
+            self.assertNotIn("_mux_reachable(), _anisette_up()", changed["devices.py"])
+            self.assertIn("anisette = self.anisette", changed["devices.py"])
+            self.assertIn("self.anisette = True", changed["devices.py"])
             self.assertIn("self.last_checked = int(time.time())", changed["devices.py"])
             self.assertIn('"last_checked": self.last_checked', changed["devices.py"])
             self.assertIn('"last_checked": h["last_checked"]', changed["server.py"])

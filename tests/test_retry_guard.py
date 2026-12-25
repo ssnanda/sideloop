@@ -127,6 +127,60 @@ class RetryGuardTests(unittest.TestCase):
         self.assertFalse(guard.status()["blocked"])
         self.assertTrue(guard.begin())
 
+    # Automatic-renewal cooldown after Apple-side sign-in failures.
+    DROPPED = "Alert: Could not install app.ipa\n    Failed to read HTTP status line"
+
+    def fail_once(self, output):
+        return guard.failed(output, 1, guard.begin())
+
+    def test_apple_side_failure_starts_30_minute_cooldown(self):
+        result = self.fail_once(self.DROPPED)
+        self.assertEqual(result["reason"], "apple_response")
+        self.assertEqual(result["cooldown"], 30 * 60)
+        backoff = guard.cooldown()
+        self.assertEqual(backoff["count"], 1)
+        self.assertGreater(backoff["remaining"], 29 * 60)
+
+    def test_36607_also_starts_cooldown(self):
+        result = self.fail_once("Unable to sign you in to your Apple Account. Try again later. (-36607)")
+        self.assertEqual(result["cooldown"], 30 * 60)
+
+    def test_cooldown_doubles_and_caps_at_four_hours(self):
+        waits = [self.fail_once(self.DROPPED)["cooldown"] for _ in range(6)]
+        self.assertEqual(waits, [1800, 3600, 7200, 14400, 14400, 14400])
+
+    def test_non_apple_failures_do_not_start_cooldown(self):
+        for output in ("verification failed", "", "Enter the correct password for this Apple Account (-22406)"):
+            self.assertNotIn("cooldown", self.fail_once(output))
+        self.assertEqual(guard.cooldown()["remaining"], 0)
+
+    def test_cooldown_never_blocks_a_manual_attempt(self):
+        self.fail_once(self.DROPPED)
+        self.assertFalse(guard.status()["blocked"])
+        self.assertTrue(guard.begin())
+
+    def test_verified_success_clears_cooldown(self):
+        self.fail_once(self.DROPPED)
+        guard.succeeded(guard.begin())
+        self.assertEqual(guard.cooldown(), {"remaining": 0, "count": 0, "until": 0})
+        self.assertEqual(self.fail_once(self.DROPPED)["cooldown"], 30 * 60)
+
+    def test_cooldown_belongs_to_one_apple_account(self):
+        self.fail_once(self.DROPPED)
+        self.state["APPLE_ID"] = "two@example.com"
+        self.assertEqual(guard.cooldown()["remaining"], 0)
+
+    def test_unreadable_cooldown_is_ignored(self):
+        cfg.STATE.mkdir(parents=True, exist_ok=True)
+        (cfg.STATE / "sideloader-apple-cooldown.json").write_text("{corrupted")
+        self.assertEqual(guard.cooldown()["remaining"], 0)
+
+    def test_cooldown_state_holds_no_email_or_raw_output(self):
+        self.fail_once(self.DROPPED)
+        text = (cfg.STATE / "sideloader-apple-cooldown.json").read_text()
+        self.assertNotIn("one@example.com", text)
+        self.assertNotIn("HTTP status line", text)
+
     def test_corrupted_legacy_state_does_not_create_persistent_pause(self):
         guard.FILE.parent.mkdir(parents=True)
         guard.FILE.write_text("{corrupted")

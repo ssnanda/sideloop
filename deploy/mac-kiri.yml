@@ -9,6 +9,17 @@
 # docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-kiri.yml up -d
 services:
   app:
+    # Kiri's shared BuildKit cache is capped and evicts this image's layers when
+    # other projects build, forcing a full AltServer recompile. Keep a copy of
+    # the cache (all stages) on the Mac's disk; a failed export never fails the
+    # build. bin/build-docker.sh sets absolute paths and rotates the folder past a
+    # size limit (bin/lib/build-cache.sh); the default assumes the project folder
+    # is the working directory.
+    build:
+      cache_from:
+        - "type=local,src=${SIDELOADER_BUILD_CACHE_FROM:-build/buildcache}"
+      cache_to:
+        - "type=local,dest=${SIDELOADER_BUILD_CACHE_TO:-build/buildcache},mode=max,ignore-error=true"
     network_mode: !reset null
     privileged: false
     ports:

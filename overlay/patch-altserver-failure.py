@@ -98,6 +98,10 @@ el''',
 
 # The Dockerfile applies altserver/*.patch. Bytes: the AltSign source uses CRLF.
 (root / "altserver" / "gsa-retry.patch").write_bytes((overlay / "altserver-gsa-retry.patch").read_bytes())
+# Linux has no Windows iTunes ADI folder: without this, Apple's InvalidAnisetteData
+# surfaced as "directory iterator cannot open directory" and skipped the fresh retry.
+(root / "altserver" / "reset-provisioning.patch").write_bytes(
+    (overlay / "altserver-reset-provisioning.patch").read_bytes())
 jobs_file.write_text(jobs)
 shell_file.write_text(shell)
 print("AltServer failures end the job promptly with the reported reason.")
