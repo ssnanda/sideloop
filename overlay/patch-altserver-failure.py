@@ -10,6 +10,9 @@ Also adds altserver-gsa-retry.patch to the AltServer build: Apple's sign-in
 server intermittently answers HTTP 502/503/504 or drops the connection, reported as
 "Server returned invalid response" or "Failed to read HTTP status line". It repeats that one request, up to 5 times.
 
+Also adds altserver-app-id-name.patch: Apple refuses App ID names with characters
+such as "_" ("The name for this app is invalid"), so they are replaced by spaces.
+
 Idempotent. Must run after patch-one-attempt.py and patch-apple-2fa-safety.py.
 """
 from pathlib import Path
@@ -102,6 +105,9 @@ el''',
 # surfaced as "directory iterator cannot open directory" and skipped the fresh retry.
 (root / "altserver" / "reset-provisioning.patch").write_bytes(
     (overlay / "altserver-reset-provisioning.patch").read_bytes())
+# Apple rejects App ID names such as "tasteevo_app" on an app's first install.
+(root / "altserver" / "app-id-name.patch").write_bytes(
+    (overlay / "altserver-app-id-name.patch").read_bytes())
 jobs_file.write_text(jobs)
 shell_file.write_text(shell)
 print("AltServer failures end the job promptly with the reported reason.")

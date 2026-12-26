@@ -1,0 +1,42 @@
+diff --git a/upstream_repo/AltSign/AppleAPI.cpp b/upstream_repo/AltSign/AppleAPI.cpp
+index 331404d..a4b4929 100644
+--- a/upstream_repo/AltSign/AppleAPI.cpp
++++ b/upstream_repo/AltSign/AppleAPI.cpp
+@@ -423,10 +423,36 @@ pplx::task<std::vector<std::shared_ptr<AppID>>> AppleAPI::FetchAppIDs(std::share
+     return task;
+ }
+ 
++// sideloop: Apple rejects App ID names with characters such as "_" (result code 35, "The name for
++// this app is invalid"). Send only ASCII letters, digits and single spaces. This is just the label
++// in the developer account; the bundle identifier and the name shown on the iPhone do not change.
++static std::string SideloopAppIDName(const std::string& name)
++{
++    std::string result;
++    bool space = false;
++    for (char c : name)
++    {
++        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
++        {
++            if (space && !result.empty())
++            {
++                result += ' ';
++            }
++            result += c;
++            space = false;
++        }
++        else
++        {
++            space = true;
++        }
++    }
++    return result.empty() ? "App" : result;
++}
++
+ pplx::task<std::shared_ptr<AppID>> AppleAPI::AddAppID(std::string name, std::string bundleIdentifier, std::shared_ptr<Team> team, std::shared_ptr<AppleAPISession> session)
+ {
+     map<string, string> parameters = {
+-        { "name", name },
++        { "name", SideloopAppIDName(name) },
+         { "identifier", bundleIdentifier },
+     };
+     

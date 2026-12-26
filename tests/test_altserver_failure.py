@@ -69,6 +69,10 @@ class AltServerFailureTests(unittest.TestCase):
             reset = (root / "altserver/reset-provisioning.patch").read_text()
             self.assertIn("+++ b/src/AnisetteDataManager.cpp", reset)
             self.assertIn("fs::is_directory(adiDirectoryPath, sideloopError)", reset)
+            # Apple rejects App ID names with "_": the registered name must be cleaned.
+            name = (root / "altserver/app-id-name.patch").read_text()
+            self.assertIn("+++ b/upstream_repo/AltSign/AppleAPI.cpp", name)
+            self.assertIn('+        { "name", SideloopAppIDName(name) },', name)
             run = subprocess.run(["bash", str(shell)], capture_output=True, text=True, env={
                 "PATH": "/usr/bin:/bin", "STATE_DIR": d, "ALERT": alert,
                 "ALTSERVER_TARGET": d + "/.altserver-alert"})
