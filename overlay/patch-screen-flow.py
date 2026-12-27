@@ -92,13 +92,23 @@ replace_once(
 )
 
 # Quiet reinstall jobs stay behind the Apps page unless they fail. A failure
-# opens Activity with its diagnostic result; successful completion stays quiet.
+# opens Activity once with its diagnostic result; closing it keeps it closed.
+# Earlier builds reopened it on every poll: drop that condition from their page.
+page = page.replace(
+    '''        watched.has(S.job.id) && Number(S.job.rc || 0) !== 0 &&
+        (!slFlow || slFlow.jobId !== S.job.id || !slRailOpen)) {
+''',
+    '''        watched.has(S.job.id) && Number(S.job.rc || 0) !== 0 &&
+        slFailureShown !== S.job.id) {
+      slFailureShown = S.job.id;
+''')
 replace_once(
     "    if (sheetJob()) await pullJob();",
     '''    if (sheetJob()) await pullJob();
     if (S.job && !S.job.running && S.job.kind === "refresh" &&
         watched.has(S.job.id) && Number(S.job.rc || 0) !== 0 &&
-        (!slFlow || slFlow.jobId !== S.job.id || !slRailOpen)) {
+        slFailureShown !== S.job.id) {
+      slFailureShown = S.job.id;
       slFlow = {mode:"job",jobId:S.job.id,title:S.job.title||"Installation failed"};
       view = "apps"; slRailOpen = true;
       history.replaceState(null,"","#apps");
@@ -129,7 +139,7 @@ if restore not in boot:
     boot = boot.replace("  await refresh();", "  await refresh();\n" + restore, 1)
     page = page[:boot_start] + boot + page[boot_end:]
 
-css = (overlay / "screen-flow.css").read_text()
+css = (overlay / "screen-flow.css").read_text().rstrip("\n")
 css_marker = "/* SideLoader in-page workflow v1"
 if css_marker not in page:
     replace_once("</style>", "\n" + css + "\n</style>", "inline workflow styles")

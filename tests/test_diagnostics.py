@@ -6,7 +6,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 pkg = types.ModuleType('diag_test')
-pkg.__path__ = []
+pkg.__path__ = [str(ROOT / 'overlay')]
 config = types.ModuleType('diag_test.config')
 store = types.ModuleType('diag_test.store')
 installed = types.ModuleType('diag_test.installed')

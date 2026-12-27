@@ -30,6 +30,27 @@ function slDeviceSummary(devices) {
   }).join("");
 }
 
+// Step 2: a phone signs with the default Apple Account unless it has its own.
+let slPhoneAccountOpen = "";
+function slPhoneAccounts() {
+  const own = S.account_verification?.phones || {}, devices = S.registered || [];
+  if (!devices.length) return "";
+  return `<div class="device-app-import-label">ACCOUNT PER IPHONE</div><div class="list">${devices.map(d => {
+    const a = own[d.udid], id = esc(d.udid);
+    const state = !a ? "Default account" : `${esc(a.apple_id)} · ${
+      a.cooldown_until > S.now ? `Sign-in failed, auto retry after ${slClock(a.cooldown_until * 1000)} ET` :
+      a.state === "verified" ? "Verified" : a.state === "signing" ? "Signing…" : "Saved · unverified"}`;
+    const row = `<div class="cell"><span class="k">${esc(d.name)}<span class="sub">${state}</span></span>
+      ${a ? `<button type="button" class="cap" data-phone-account-default="${id}">Use default</button>` : ""}
+      <button type="button" class="cap" data-phone-account="${id}">${slPhoneAccountOpen === d.udid ? "Cancel" : a ? "Edit" : "Use own account"}</button></div>`;
+    return slPhoneAccountOpen !== d.udid ? row : row + `<form data-phone-account-form="${id}" autocomplete="off">
+      <div class="cell"><label for="slpa-id-${id}">Email</label><input class="fi" id="slpa-id-${id}" type="email" value="${esc(a?.apple_id || "")}" placeholder="name@example.com" required></div>
+      <div class="cell"><label for="slpa-pw-${id}">Password</label><input class="fi" id="slpa-pw-${id}" type="password" placeholder="${a ? "Saved" : "Required"}" autocomplete="new-password"></div>
+      <button class="cell action">Save for ${esc(d.name)}</button></form>`;
+  }).join("")}</div>
+  <div class="foot">After switching accounts, apps install as new copies. Delete the old ones on the iPhone.</div>`;
+}
+
 // Clock time in Eastern Time, whatever zone the browser or container uses.
 function slClock(at) {
   if (!at) return "not yet";

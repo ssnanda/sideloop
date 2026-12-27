@@ -16,7 +16,7 @@ class AutoResignTests(unittest.TestCase):
         self.assertIn('["refresh.sh", "--auto", "--force", "--app", app_id, "--device", udid]', source)
         self.assertIn('retry_guard.status().get("blocked")', source)
         # Apple-side sign-in failures pause automatic runs (manual Re-sign is unaffected).
-        self.assertIn('retry_guard.cooldown()', source)
+        self.assertIn('retry_guard.cooldown(udid)', source)
         self.assertIn("Apple sign-in failed; automatic retry after", source)
 
     def test_auto_mode_skips_removed_apps(self):

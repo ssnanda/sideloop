@@ -9,7 +9,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAME = "sideloader_account_test"
 pkg = types.ModuleType(NAME)
-pkg.__path__ = []
+pkg.__path__ = [str(ROOT / "overlay")]
 config = types.ModuleType(NAME + ".config")
 sys.modules.update({NAME: pkg, NAME + ".config": config})
 spec = importlib.util.spec_from_file_location(NAME + ".account", ROOT / "overlay" / "account.py")
@@ -25,6 +25,7 @@ class AccountRemovalTests(unittest.TestCase):
         config.DATA = pathlib.Path(temp.name)
         config.STATE = config.DATA / 'state'
         self.saved = {"APPLE_ID": "old@example.com", "APPLE_PASSWORD": "old-secret", "AUTO_CHECK": "1"}
+        config.read = lambda: dict(self.saved)
         config.update = self.saved.update
         self.app = types.SimpleNamespace(idle=lambda: None)
         (config.DATA / "apps").mkdir()

@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PKG = "sideloader_account_verification_test"
 package = types.ModuleType(PKG)
-package.__path__ = []
+package.__path__ = [str(ROOT / "overlay")]
 config = types.ModuleType(PKG + ".config")
 guard = types.ModuleType(PKG + ".retry_guard")
 guard.status = lambda: {"blocked": False}

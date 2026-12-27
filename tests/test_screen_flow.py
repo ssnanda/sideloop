@@ -14,8 +14,8 @@ async function boot() {
 }
 function renderAuth(first) {}
 async function poll() {
-  if (S.job && S.job.running) watched.add(S.job.id);
-  if (sheetJob()) await pullJob();
+    if (S.job && S.job.running) watched.add(S.job.id);
+    if (sheetJob()) await pullJob();
   render();
 }
 function render() {
@@ -66,6 +66,21 @@ class ScreenFlowTests(unittest.TestCase):
             result = self.run_patch(root)
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertEqual(first, index.read_text())
+
+    def test_failed_job_opens_activity_once_and_old_builds_are_upgraded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            index = self.make(root)
+            self.assertEqual(self.run_patch(root).returncode, 0)
+            current = index.read_text()
+            once = "        slFailureShown !== S.job.id) {\n      slFailureShown = S.job.id;\n"
+            self.assertEqual(current.count(once), 1)
+            # Previous releases reopened Activity on every poll after a failure.
+            old = "        (!slFlow || slFlow.jobId !== S.job.id || !slRailOpen)) {\n"
+            index.write_text(current.replace(once, old))
+            result = self.run_patch(root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(current, index.read_text())
 
     def test_unrecognized_page_fails_before_writing(self):
         with tempfile.TemporaryDirectory() as temp:

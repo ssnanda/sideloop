@@ -6,6 +6,7 @@ import time
 
 from . import config, retry_guard, store
 from .account import is_verified
+from . import phone_accounts
 from .config import APPS
 from .jobs import run_capture
 from .log import log
@@ -25,7 +26,8 @@ RUN_TIMEOUT = 6 * 60 * 60
 
 def configured(cfg=None):
     cfg = cfg or config.read()
-    return bool(cfg["APPLE_ID"] and cfg["APPLE_PASSWORD"] and store.device_ids() and store.app_ids())
+    account = (cfg["APPLE_ID"] and cfg["APPLE_PASSWORD"]) or phone_accounts.all_own()
+    return bool(account and store.device_ids() and store.app_ids())
 
 
 def update_interval(cfg=None):
@@ -166,6 +168,18 @@ class Watcher:
                     "next_run": int(self.next_run), "next_update_check": int(self.next_update),
                     "renew_below_days": RENEW_BEFORE_SECONDS // 86400, "due": due}
 
+    def hold(self, udid):
+        """Why this phone's Apple Account may not sign automatically now, or ""."""
+        if not all(phone_accounts.credentials(udid).values()):
+            return "no Apple Account saved"
+        if not is_verified(udid):
+            return "waiting for one successful manual install"
+        backoff = retry_guard.cooldown(udid)
+        if backoff["remaining"]:
+            resume_at = time.strftime("%H:%M", time.localtime(backoff["until"]))
+            return f"Apple sign-in failed; automatic retry after {resume_at}"
+        return ""
+
     def _pause(self, reason):
         with self.lock:
             self.queue.clear()
@@ -190,21 +204,18 @@ class Watcher:
             if not configured(cfg):
                 self._pause("Apple account, iPhone or app not set up")
                 continue
-            if not is_verified():
-                self._pause("waiting for one successful manual install")
-                continue
             if retry_guard.status().get("blocked"):
                 self._pause(retry_guard.status().get("message") or "another signing attempt is running")
                 continue
-            backoff = retry_guard.cooldown()
-            if backoff["remaining"]:
-                resume_at = time.strftime("%H:%M", time.localtime(backoff["until"]))
-                self._pause(f"Apple sign-in failed; automatic retry after {resume_at}")
+            # Accounts are per phone: one that must wait never holds up the others.
+            holds = {udid: self.hold(udid) for udid in store.device_ids()}
+            if all(holds.values()):
+                self._pause(next(iter(holds.values()), "no iPhone set up"))
                 continue
             with self.lock:
                 self.status["paused"] = ""
             # Away phones are signed when they reconnect; poke() queues them.
-            online = self.online() | set(queued)
+            online = {u for u in self.online() | set(queued) if not holds.get(u)}
             targets = [target for target in self.due_targets(None if timer else queued)
                        if target[2] in online] if (timer or queued) else []
             updates, checked = [], 0
@@ -228,24 +239,31 @@ class Watcher:
             if not job:
                 continue
             updated, results = set(), []
+            failed = {}  # account key -> exit code; that account is not tried again this run
+            account = lambda u: phone_accounts.account_key(phone_accounts.credentials(u)["APPLE_ID"])
             try:
                 from .sources import Sources
                 for update in updates:
                     if retry_guard.status().get("blocked"):
                         break
+                    phones = [u for u in update["devices"] if account(u) not in failed]
+                    if not phones:
+                        continue
                     job.say(f"Update {update['bundle']} to {update['version']}")
                     try:
                         # Downloads the newest IPA, refuses a bundle mismatch,
                         # and refuses when the app is no longer on the phone.
                         Sources().install({"source": update["source"], "bundleIdentifier": update["bundle"],
-                                           "device": update["devices"][0], "reinstall_latest": True,
+                                           "device": phones[0], "reinstall_latest": True,
                                            "install_now": False}, _NoIdleCheck())
                     except (ValueError, RuntimeError, OSError) as exc:
                         job.say(f"✗ update {update['bundle']} not downloaded: {exc}")
                         self.failed_updates[update["key"]] = time.time()
                         results.append(f"{update['bundle']} {update['version']}: {exc}")
                         continue
-                    for udid in update["devices"]:
+                    for udid in phones:
+                        if account(udid) in failed:
+                            continue
                         # --force: an update installs even when the signature is
                         # not due; --auto still skips apps removed from the phone.
                         run_capture(job, ["refresh.sh", "--auto", "--force", "--app", update["app_id"],
@@ -253,21 +271,23 @@ class Watcher:
                         if job.rc:
                             self.failed_updates[update["key"]] = time.time()
                             results.append(f"{update['bundle']} {update['version']}: signing failed")
-                            break
+                            failed[account(udid)] = job.rc
+                            continue
                         updated.add((update["app_id"], udid))
                         results.append(f"{update['bundle']} {update['version']}: installed")
-                    if job.rc:
-                        break
                 for _expiry, app_id, udid in targets:
-                    if job.rc or retry_guard.status().get("blocked"):
+                    if retry_guard.status().get("blocked"):
                         break
-                    if (app_id, udid) in updated:
+                    if (app_id, udid) in updated or account(udid) in failed:
                         continue
                     # The watcher decides due-ness with second precision;
                     # refresh.sh's whole-day threshold would otherwise skip it.
                     run_capture(job, ["refresh.sh", "--auto", "--force", "--app", app_id, "--device", udid],
                                 RUN_TIMEOUT)
+                    if job.rc:
+                        failed[account(udid)] = job.rc
             finally:
+                job.rc = next(iter(failed.values()), job.rc)
                 job.ended = time.time()
                 self.updates_checked = checked or self.updates_checked
                 with self.lock:

@@ -4,7 +4,6 @@ No raw Apple auth output, credentials, or email addresses are persisted.
 The reservation is created before AltServer starts and released when it exits.
 """
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,15 +11,16 @@ import re
 import secrets
 import sys
 import time
-from . import config
+from . import config, phone_accounts
 
 FILE = config.STATE / "sideloader-signing-block.json"
 LOCK = config.STATE / ".sideloader-signing-block.lock"
 
 
-def _identity():
-    email = config.read().get("APPLE_ID", "").strip().casefold()
-    return hashlib.sha256(email.encode()).hexdigest() if email else ""
+def _identity(udid=None):
+    """Account of this phone, else of the phone refresh.sh is signing for."""
+    creds = phone_accounts.credentials(udid) if udid else phone_accounts.current()
+    return phone_accounts.account_key(creds["APPLE_ID"])
 
 
 def _read():
@@ -51,10 +51,10 @@ def _write(record):
 
 
 # Automatic renewals back off after Apple's sign-in service itself fails
-# (HTTP 503s, dropped connections, -36607). Each AltServer attempt already makes
-# up to five sign-in requests, so retrying on every phone check only adds load
-# and risks Apple limiting the account. Manual Re-sign ignores this cooldown.
-APPLE_SIDE_REASONS = ("apple_response", "apple_authentication_unavailable")
+# (HTTP 503s, dropped connections, -36607) or refuses the sign-in (-20970).
+# Each AltServer attempt already makes up to five sign-in requests, so retrying
+# on every phone check only adds load and risks Apple limiting the account. Manual Re-sign ignores this cooldown.
+APPLE_SIDE_REASONS = ("apple_response", "apple_authentication_unavailable", "sign_in_rejected")
 COOLDOWN_BASE = 30 * 60
 COOLDOWN_MAX = 4 * 60 * 60
 
@@ -63,16 +63,27 @@ def _cooldown_file():
     return FILE.with_name("sideloader-apple-cooldown.json")
 
 
-def cooldown():
-    """Seconds until automatic signing may retry, and the failure count."""
+def _cooldowns():
+    """{account key: {"count", "until"}}: one account never pauses another."""
     try:
         value = json.loads(_cooldown_file().read_text())
-        if not isinstance(value, dict) or value.get("account") != _identity():
-            return {"remaining": 0, "count": 0, "until": 0}
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(value, dict):
+        return {}
+    if "account" in value:  # written before accounts were per phone
+        return {value["account"]: value}
+    return value
+
+
+def cooldown(udid=None):
+    """Seconds until automatic signing may retry, and the failure count."""
+    try:
+        value = _cooldowns().get(_identity(udid), {})
         until = int(value.get("until", 0))
         return {"remaining": max(0, until - int(time.time())),
                 "count": int(value.get("count", 0)), "until": until}
-    except (OSError, ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
         return {"remaining": 0, "count": 0, "until": 0}
 
 
@@ -81,13 +92,18 @@ def _start_cooldown():
     wait = min(COOLDOWN_MAX, COOLDOWN_BASE * 2 ** (count - 1))
     path = _cooldown_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"account": _identity(), "count": count,
-                                "until": int(time.time()) + wait}))
+    path.write_text(json.dumps({**_cooldowns(), _identity(): {
+        "count": count, "until": int(time.time()) + wait}}))
     return wait
 
 
 def _clear_cooldown():
-    _cooldown_file().unlink(missing_ok=True)
+    left = _cooldowns()
+    left.pop(_identity(), None)
+    if left:
+        _cooldown_file().write_text(json.dumps(left))
+    else:
+        _cooldown_file().unlink(missing_ok=True)
 
 
 def _mutex():
@@ -147,6 +163,10 @@ def _classify(output, rc):
         return ("-22406", "password_rejected",
                 "AltServer rejected the supplied Apple Account password (-22406). An app-specific password was not accepted by this signing attempt.",
                 "Do not retry app-specific passwords for this AltServer workflow. Use the regular Apple Account password only after checking the signing setup, then explicitly authorize one attempt.")
+    if "-20970" in text or "account information was entered incorrectly" in text:
+        return ("-20970", "sign_in_rejected",
+                "Apple rejected this email and password (-20970). Everything before the password step was accepted. Nothing was installed by this attempt.",
+                "Stop retrying: repeated failures can lock the account. Check the saved email for typos, sign in with it at account.apple.com, re-enter the password in SideLoader, then try once.")
     if "-36607" in text or "unable to sign you in to your apple account. try again later" in text:
         return ("-36607", "apple_authentication_unavailable",
                 "AltServer could not complete Apple Account sign-in (-36607). The exact cause is not established; it may involve Apple's authentication service or anisette.",
@@ -249,7 +269,8 @@ def cancelled_2fa_timeout():
     """Release the reservation after an unanswered 2FA prompt."""
     with _mutex():
         old = _read()
-        if old.get("account") != _identity():
+        # Called by the server, which does not know which phone was signing.
+        if old.get("account") not in {phone_accounts.account_key(c["APPLE_ID"]) for c in phone_accounts.every()}:
             return status()
         if old.get("phase") not in ("running", "failed"):
             return status()

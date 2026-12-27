@@ -28,7 +28,7 @@ class BackgroundRefreshTests(unittest.TestCase):
         self.assertIn("if target[2] in online]", WATCHER)
 
     def test_safety_gates_still_apply(self):
-        for gate in ('cfg["AUTO_CHECK"] != "1"', "is_verified()", 'retry_guard.status().get("blocked")'):
+        for gate in ('cfg["AUTO_CHECK"] != "1"', "is_verified(udid)", 'retry_guard.status().get("blocked")'):
             self.assertIn(gate, WATCHER)
 
     def test_client_kicks_are_throttled(self):

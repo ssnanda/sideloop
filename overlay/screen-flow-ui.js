@@ -1,5 +1,6 @@
 /* SideLoader screen workflow v1: actions replace Apps screen, never open a modal. */
 let slFlow=null, slFlowError="", slFlowBusy=false, slOtpWasVisible=false, slRailOpen=false;
+let slFailureShown=null; // last failed job that opened Activity; each failure opens it once
 
 function slScreen(mode,data={}) {
   slFlow={...data,mode}; slFlowError=""; slOtpWasVisible=false;

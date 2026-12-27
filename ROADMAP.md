@@ -9,6 +9,9 @@ Ground rules for everything below:
   (tested on S over NetBird, 2026-12-03), so installing away from home needs iOS 17+ remote pairing.
 - [x] Diagnostics include per-device route attempts and NetBird peer state; clearing old logs is a
   single explicit action with no confirmation screen while active-job and path safety checks remain.
+- [x] Apple error `-20970` is named and pauses automatic renewal (2026-12-27).
+- [x] Activity opens once per failed job instead of reopening after it is closed (2026-12-27).
+- [ ] Apple Account per iPhone: built and unit-tested 2026-12-27; not yet tried with two real accounts.
 
 ## 1. Remote installs over NetBird (iOS 17+ remote pairing) — parked, test later
 

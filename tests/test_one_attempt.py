@@ -9,7 +9,7 @@ import unittest
 
 PKG = 'sideloader_one_attempt_tests'
 package = types.ModuleType(PKG)
-package.__path__ = []
+package.__path__ = [str(Path(__file__).resolve().parents[1] / 'overlay')]
 config = types.ModuleType(PKG + '.config')
 config.STATE = Path('/tmp/sideloader-one-attempt-unit-tests')
 sys.modules.update({PKG: package, PKG + '.config': config})
@@ -24,7 +24,8 @@ class OneAttemptTests(unittest.TestCase):
     def setUp(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
-        config.STATE = Path(td.name) / 'state'
+        config.DATA = Path(td.name)
+        config.STATE = config.DATA / 'state'
         self.account = {'APPLE_ID': 'a@example.org', 'APPLE_PASSWORD': 'not-saved-in-guard'}
         config.read = lambda: self.account
         guard.FILE = config.STATE / 'sideloader-signing-block.json'

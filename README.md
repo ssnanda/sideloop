@@ -43,10 +43,10 @@ Run the build script again after source updates. Runtime state lives in the **ig
 - **Top tabs:** **Apps** and **Sources**, an **Apple / Android** switch, and **Settings**.
 - **Apps steps:**
   1. **Connect your iPhone:** each phone shows its real path, **USB cable** or **Wi-Fi \<address\>**.
-  2. **Apple Account**
+  2. **Apple Account:** the default account, plus an optional own account per iPhone. Each account is verified, paused after sign-in failures and renewed separately. After switching an iPhone to another account, apps install as new copies; delete the old ones on the phone.
   3. **Apps:** per-device inventory, install, re-sign, automatic renewal.
 - **Below the steps:** **System** (versions, diagnostics) and **Remote access** (NetBird details, peers, connection per iPhone).
-- **Activity** is a bar along the bottom. Click it to open; click it again or press **Esc** to close. It opens by itself while a job runs.
+- **Activity** is a bar along the bottom. Click it to open; click it again or press **Esc** to close. It opens by itself for a verification code, and once when a signing job fails.
 - **Renewal:** an unchanged, already-installed app is renewed **profile-only**, with fresh provisioning profiles and no re-sign or reinstall (about 8 s). A manual single-app **Re-sign** always reinstalls.
 
 ## What “AltStore JSON source” means here

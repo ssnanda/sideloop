@@ -4,6 +4,21 @@
     root.querySelectorAll(selector).forEach(box => box.ontoggle = e => {
       if (e.target === box) open[box.open ? "add" : "delete"](slPhoneOf(box));
     });
+  root.querySelectorAll("[data-phone-account]").forEach(button => button.onclick = () => {
+    const udid = button.dataset.phoneAccount;
+    slPhoneAccountOpen = slPhoneAccountOpen === udid ? "" : udid;
+    render();
+  });
+  root.querySelectorAll("[data-phone-account-default]").forEach(button => button.onclick = () => act(async () => {
+    await api("/api/appleid", {json:{device:button.dataset.phoneAccountDefault, use_default:true}});
+    slPhoneAccountOpen = "";
+  }, "Using default account"));
+  root.querySelectorAll("[data-phone-account-form]").forEach(form => form.onsubmit = e => {
+    e.preventDefault();
+    const udid = form.dataset.phoneAccountForm, value = id => document.getElementById(id + udid).value;
+    const json = {device:udid, apple_id:value("slpa-id-"), password:value("slpa-pw-")};
+    act(async () => { await api("/api/appleid", {json}); slPhoneAccountOpen = ""; }, "Saved");
+  });
   slLive();
   if (!slLiveTimer) slLiveTimer = setInterval(slLive, 1000);
   on("sideloader-remote-refresh", "onclick", () => refresh());

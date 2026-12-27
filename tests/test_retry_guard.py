@@ -8,7 +8,7 @@ import unittest
 
 PKG = "sideloader_guard_under_test"
 pkg = types.ModuleType(PKG)
-pkg.__path__ = []
+pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "overlay")]
 cfg = types.ModuleType(PKG + ".config")
 cfg.STATE = Path('/tmp/sideloader-guard-test-placeholder')
 sys.modules[PKG] = pkg
@@ -24,7 +24,8 @@ class RetryGuardTests(unittest.TestCase):
     def setUp(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
-        cfg.STATE = Path(td.name) / "state"
+        cfg.DATA = Path(td.name)
+        cfg.STATE = cfg.DATA / "state"
         self.state = {"APPLE_ID": "one@example.com", "APPLE_PASSWORD": "never-store"}
         cfg.read = lambda: self.state
         guard.FILE = cfg.STATE / "sideloader-signing-block.json"
@@ -143,6 +144,12 @@ class RetryGuardTests(unittest.TestCase):
 
     def test_36607_also_starts_cooldown(self):
         result = self.fail_once("Unable to sign you in to your Apple Account. Try again later. (-36607)")
+        self.assertEqual(result["cooldown"], 30 * 60)
+
+    def test_20970_is_named_and_starts_cooldown(self):
+        result = self.fail_once("    Your account information was entered incorrectly. (-20970)")
+        self.assertEqual((result["code"], result["reason"]), ("-20970", "sign_in_rejected"))
+        self.assertIn("Nothing was installed", result["message"])
         self.assertEqual(result["cooldown"], 30 * 60)
 
     def test_cooldown_doubles_and_caps_at_four_hours(self):

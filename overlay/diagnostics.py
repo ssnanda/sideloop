@@ -2,7 +2,7 @@
 import datetime
 import ipaddress
 import re
-from . import config, store
+from . import phone_accounts, store
 from .installed import enrich_apps
 
 SENSITIVE_LINE = re.compile(r'(?:^\s*\d{6,8}\s*$|(?:verification|two.?factor|2fa|code)\D{0,30}\d{6,8}|X-Apple-|X-Mme-|X-MMe-|HMAC_OUT|One-Time Password|MachineID|^Byte:|^Value\s*:|^Data\s*:|Authorization:|Bearer |session.?token|Cookie:)', re.I)
@@ -36,9 +36,8 @@ def scrub(line, secrets=()):
 
 
 def report(app):
-    cfg = config.read()
     state = app.state()  # Includes verified install states or offline/unknown.
-    secrets = (cfg.get('APPLE_PASSWORD', ''), cfg.get('APPLE_ID', ''))
+    secrets = (*phone_accounts.passwords(), *(c['APPLE_ID'] for c in phone_accounts.every()))
     lines = [
         'SideLoader diagnostic report (sanitized)',
         'UTC: ' + datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
