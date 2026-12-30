@@ -1,0 +1,58 @@
+diff --git a/upstream_repo/AltSign/AppleAPI+Authentication.cpp b/upstream_repo/AltSign/AppleAPI+Authentication.cpp
+index 72c3c83..e9e6282 100755
+--- a/upstream_repo/AltSign/AppleAPI+Authentication.cpp
++++ b/upstream_repo/AltSign/AppleAPI+Authentication.cpp
+@@ -20,6 +20,10 @@ extern "C" {
+ 
+ #include <ostream>
+ 
++// Since 25 December 2026 GrandSlam answers -20970 ("entered incorrectly") to requests that
++// do not name the client app, before it looks at the account (rileytestut/AltSign#68).
++static const char* const GSAClientAppName = "Xcode";
++
+ using namespace std;
+ using namespace utility;                    // Common utilities like string conversions
+ using namespace web;                        // Common features like URIs.
+@@ -249,6 +253,7 @@ pplx::task<std::pair<std::shared_ptr<Account>, std::shared_ptr<AppleAPISession>>
+ 
+ 	std::map<std::string, plist_t> clientDictionary = {
+ 		{ "bootstrap", plist_new_bool(true) },
++		{ "capp", plist_new_string(GSAClientAppName) },
+ 		{ "icscrec", plist_new_bool(true) },
+ 		{ "loc", plist_new_string(anisetteData->locale().c_str()) },
+ 		{ "pbe", plist_new_bool(false) },
+@@ -387,6 +392,7 @@ pplx::task<std::pair<std::shared_ptr<Account>, std::shared_ptr<AppleAPISession>>
+ 
+ 		std::map<std::string, plist_t> clientDictionary = {
+ 		{ "bootstrap", plist_new_bool(true) },
++		{ "capp", plist_new_string(GSAClientAppName) },
+ 		{ "icscrec", plist_new_bool(true) },
+ 		{ "loc", plist_new_string(anisetteData->locale().c_str()) },
+ 		{ "pbe", plist_new_bool(false) },
+@@ -755,6 +761,7 @@ pplx::task<std::pair<std::shared_ptr<Account>, std::shared_ptr<AppleAPISession>>
+ 
+ 					std::map<std::string, plist_t> clientDictionary = {
+ 					{ "bootstrap", plist_new_bool(true) },
++					{ "capp", plist_new_string(GSAClientAppName) },
+ 					{ "icscrec", plist_new_bool(true) },
+ 					{ "loc", plist_new_string(anisetteData->locale().c_str()) },
+ 					{ "pbe", plist_new_bool(false) },
+@@ -926,6 +933,7 @@ namespace
+ 			{L"Accept-Language", L"en-us"},
+ 			{L"X-Apple-App-Info", L"com.apple.gs.xcode.auth"},
+ 			{L"X-Xcode-Version", L"11.2 (11B41)"},
++			{L"X-Apple-Client-App-Name", WideStringFromString(GSAClientAppName)},
+ 
+ 			{L"X-Apple-Identity-Token", encodedIdentityToken},
+ 			{L"X-Apple-I-MD-M", WideStringFromString(anisetteData->machineID()) },
+@@ -1439,7 +1447,9 @@ pplx::task<plist_t> AppleAPI::SendAuthenticationRequest(std::map<std::string, pl
+ 		{L"Content-Type", L"text/x-xml-plist"},
+ 		{L"X-Mme-Client-Info", WideStringFromString(anisetteData->deviceDescription())},
+ 		{L"Accept", L"*/*"},
+-		{L"User-Agent", WideStringFromString(GSAUserAgent())}
++		{L"User-Agent", WideStringFromString(GSAUserAgent())},
++		{L"X-Apple-Client-App-Name", WideStringFromString(GSAClientAppName)},
++		{L"X-Apple-I-Client-Bundle-Id", L"com.apple.dt.Xcode"}
+ 	};
+ 
+ 	uri_builder builder(U("/grandslam/GsService2"));

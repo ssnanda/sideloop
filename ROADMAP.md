@@ -10,6 +10,8 @@ Ground rules for everything below:
 - [x] Diagnostics include per-device route attempts and NetBird peer state; clearing old logs is a
   single explicit action with no confirmation screen while active-job and path safety checks remain.
 - [x] Apple error `-20970` is named and pauses automatic renewal (2026-12-27).
+- [ ] `-20970` on every sign-in since 2026-12-25: AltServer now names the client app
+  (`altserver-client-name.patch`, 2026-12-29); waiting for a build and one successful Re-sign.
 - [x] Activity opens once per failed job instead of reopening after it is closed (2026-12-27).
 - [ ] Apple Account per iPhone: built and unit-tested 2026-12-27; not yet tried with two real accounts.
 

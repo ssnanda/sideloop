@@ -165,8 +165,8 @@ def _classify(output, rc):
                 "Do not retry app-specific passwords for this AltServer workflow. Use the regular Apple Account password only after checking the signing setup, then explicitly authorize one attempt.")
     if "-20970" in text or "account information was entered incorrectly" in text:
         return ("-20970", "sign_in_rejected",
-                "Apple rejected this email and password (-20970). Everything before the password step was accepted. Nothing was installed by this attempt.",
-                "Stop retrying: repeated failures can lock the account. Check the saved email for typos, sign in with it at account.apple.com, re-enter the password in SideLoader, then try once.")
+                "Apple refused the sign-in (-20970). The password may still be correct: Apple also sends this when it does not accept AltServer's request. Nothing was installed by this attempt.",
+                "Stop retrying: repeated failures can lock the account. Sign in at account.apple.com with the saved email and password. If that works, AltServer needs an update; if not, correct them in SideLoader, then try once.")
     if "-36607" in text or "unable to sign you in to your apple account. try again later" in text:
         return ("-36607", "apple_authentication_unavailable",
                 "AltServer could not complete Apple Account sign-in (-36607). The exact cause is not established; it may involve Apple's authentication service or anisette.",

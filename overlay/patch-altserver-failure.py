@@ -13,6 +13,10 @@ server intermittently answers HTTP 502/503/504 or drops the connection, reported
 Also adds altserver-app-id-name.patch: Apple refuses App ID names with characters
 such as "_" ("The name for this app is invalid"), so they are replaced by spaces.
 
+Also adds altserver-client-name.patch (AltServer-Windows commit 2fdecefda9b2): since
+2026-12-25 Apple answers -20970 to sign-ins that do not name the client app.
+Drop it when ALTSERVER_REV moves to ee331a8cb2ac or later.
+
 Idempotent. Must run after patch-one-attempt.py and patch-apple-2fa-safety.py.
 """
 from pathlib import Path
@@ -108,6 +112,9 @@ el''',
 # Apple rejects App ID names such as "tasteevo_app" on an app's first install.
 (root / "altserver" / "app-id-name.patch").write_bytes(
     (overlay / "altserver-app-id-name.patch").read_bytes())
+# Without the client name Apple refuses every sign-in, whatever the password is.
+(root / "altserver" / "client-name.patch").write_bytes(
+    (overlay / "altserver-client-name.patch").read_bytes())
 jobs_file.write_text(jobs)
 shell_file.write_text(shell)
 print("AltServer failures end the job promptly with the reported reason.")

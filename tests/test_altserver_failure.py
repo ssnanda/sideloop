@@ -73,6 +73,10 @@ class AltServerFailureTests(unittest.TestCase):
             name = (root / "altserver/app-id-name.patch").read_text()
             self.assertIn("+++ b/upstream_repo/AltSign/AppleAPI.cpp", name)
             self.assertIn('+        { "name", SideloopAppIDName(name) },', name)
+            # Apple answers -20970 to sign-ins that do not name the client app.
+            client = (root / "altserver/client-name.patch").read_text()
+            self.assertEqual(client.count('+\t\t{ "capp"') + client.count('+\t\t\t\t\t{ "capp"'), 3)
+            self.assertIn('+\t\t{L"X-Apple-I-Client-Bundle-Id", L"com.apple.dt.Xcode"}', client)
             run = subprocess.run(["bash", str(shell)], capture_output=True, text=True, env={
                 "PATH": "/usr/bin:/bin", "STATE_DIR": d, "ALERT": alert,
                 "ALTSERVER_TARGET": d + "/.altserver-alert"})
